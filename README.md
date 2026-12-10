@@ -4,7 +4,7 @@ Application de gestion de stock destinée aux petits commerces, boutiques et pet
 
 ## État du projet
 
-Étape 1 – Préparation du projet : dossier, dépôt Git et environnement de travail.
+Étape 6 – Tests et sécurité réalisés (53 tests back-end + 5 tests front-end, concurrence, isolation, authentification). Reste l'étape 7 (finalisation).
 
 ## Architecture
 
@@ -23,10 +23,10 @@ Documentée et validée V1.5 : voir `docs/architecture.md` (arborescence, module
 
 1. ~~Préparation du dossier, dépôt Git et environnement de travail~~ ✅
 2. ~~Architecture documentée et validée (`docs/architecture.md`, V1.5)~~ ✅
-3. Initialisation technique : structure frontend/backend et configuration Docker
-4. Back-end : MongoDB, modèles, authentification et API
-5. Front-end : Vue.js, navigation, interface et intégration API
-6. Tests et sécurité : concurrence, isolation, authentification et tests fonctionnels
+3. ~~Initialisation technique : structure frontend/backend et configuration Docker~~ ✅
+4. ~~Back-end : MongoDB, modèles, authentification et API~~ ✅
+5. ~~Front-end : Vue.js, navigation, interface et intégration API~~ ✅
+6. ~~Tests et sécurité : concurrence, isolation, authentification et tests fonctionnels~~ ✅
 7. Finalisation : documentation, vérifications et bilan
 
 ## Cahier des charges

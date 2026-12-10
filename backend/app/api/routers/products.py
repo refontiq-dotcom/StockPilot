@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
 
-from app.api.deps import get_current_user, get_product_service
+from app.api.deps import get_current_user, require_admin, get_product_service
 from app.models.product import ProductCreate, ProductPublic, ProductUpdate
 from app.services.product_service import ProductService
 
@@ -23,7 +23,7 @@ class ProductListResponse(BaseModel):
 async def create_product(
     payload: ProductCreate,
     service: ProductService = Depends(get_product_service),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ):
     return await service.create(current_user["account_id"], payload)
 
@@ -65,7 +65,7 @@ async def update_product(
     product_id: str,
     payload: ProductUpdate,
     service: ProductService = Depends(get_product_service),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ):
     return await service.update(product_id, current_user["account_id"], payload)
 
@@ -74,6 +74,6 @@ async def update_product(
 async def delete_product(
     product_id: str,
     service: ProductService = Depends(get_product_service),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_admin),
 ):
     await service.delete(product_id, current_user["account_id"])

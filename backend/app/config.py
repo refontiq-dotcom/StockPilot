@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     mongo_uri: str = "mongodb://127.0.0.1:27017/?replicaSet=rs0"
     mongo_db: str = "stockpilot"
 
-    # JWT
-    jwt_secret: str = "dev-only-change-me"
+    # JWT — en dev, valeur à usage local uniquement ; en CI/production, exiger via .env
+    jwt_secret: str = "dev-only-change-me-dont-use-in-prod"
     jwt_algorithm: str = "HS256"
     jwt_expires_minutes: int = 60
     jwt_issuer: str = "stockpilot"

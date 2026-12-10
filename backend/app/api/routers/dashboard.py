@@ -34,6 +34,14 @@ async def dashboard_summary(
     return await service.summary(current_user["account_id"])
 
 
+@router.get("/daily-movements", response_model=dict)
+async def dashboard_daily_movements(
+    service: DashboardService = Depends(get_dashboard_service),
+    current_user: dict = Depends(get_current_user),
+):
+    return await service.daily_movements(current_user["account_id"])
+
+
 @router.get("/alerts", response_model=list[Alert])
 async def dashboard_alerts(
     limit: int = Query(5, ge=1, le=50, description="Nombre maximal d'alertes"),

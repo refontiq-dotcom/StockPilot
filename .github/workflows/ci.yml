@@ -114,8 +114,8 @@ jobs:
       - name: Probe API through nginx proxy and frontend
         run: |
           # nginx : proxy /api/ -> backend:8000 ; page d'accueil -> dist/
-          curl -fsS http://localhost/api/health | grep -q '"ok"'
-          curl -fsS http://localhost/ | grep -q "StockPilot"
+          curl -fsS http://localhost:5173/api/health | grep -q '"ok"'
+          curl -fsS http://localhost:5173/ | grep -q "StockPilot"
 
       - name: Tear down
         if: always()

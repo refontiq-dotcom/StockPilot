@@ -82,3 +82,42 @@ jobs:
         run: |
           cd frontend
           npm run build
+
+  docker-compose-validation:
+    # Valide le stack multi-conteneurs (mongo rs0 + backend + frontend/nginx)
+    # uniquement quand les tests passent. Le healthcheck mongo (PRIMARY) pilote
+    # déjà le démarrage du backend via depends_on service_healthy ; on probe
+    # ensuite les points d'entrée réels : API directe (8000) et via nginx (80).
+    needs: [backend-tests, frontend-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start stack
+        run: |
+          docker compose up --build -d
+
+      - name: Wait for API to answer on :8000
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health 2>/dev/null | grep -q '"ok"'; then
+              echo "Backend /health is up"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Backend did not answer on :8000"
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Probe API through nginx proxy and frontend
+        run: |
+          # nginx : proxy /api/ -> backend:8000 ; page d'accueil -> dist/
+          curl -fsS http://localhost/api/health | grep -q '"ok"'
+          curl -fsS http://localhost/ | grep -q "StockPilot"
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker compose down -v

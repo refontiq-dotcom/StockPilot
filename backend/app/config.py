@@ -1,0 +1,35 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Paramètres du service, tous pilotables par variables d'environnement.
+
+    Aucune valeur sensible n'est codée en dur ici : les défauts sont sûrs pour le
+    développement local et doivent être remplacés en CI/production via .env.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Base de données
+    mongo_uri: str = "mongodb://127.0.0.1:27017/?replicaSet=rs0"
+    mongo_db: str = "stockpilot"
+
+    # JWT
+    jwt_secret: str = "dev-only-change-me"
+    jwt_algorithm: str = "HS256"
+    jwt_expires_minutes: int = 60
+    jwt_issuer: str = "stockpilot"
+
+    # CORS
+    cors_origins: str = "http://localhost:5173"
+
+    # Limitation des tentatives de connexion
+    login_max_attempts: int = 5
+    login_lockout_minutes: int = 15
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+settings = Settings()

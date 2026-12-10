@@ -1,0 +1,36 @@
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    healthcheck:
+      # Enlève le réplica set s'il n'est pas encore initialisé, puis ne déclare
+      # le conteneur healthy qu'une fois le nœud PRIMARY : backend (transactions
+      # MongoDB) ne doit démarrer qu'après cette condition.
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'try { rs.status() } catch (e) { try { rs.initiate({ _id: \"rs0\", members: [ { _id: 0, host: \"mongo:27017\" } ] }); } catch (e2) {} }; if (db.hello().isWritablePrimary) { quit(0); } else { quit(1); }'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      # Le service lit MONGO_URI (voir app/config.py) ; MONGO_URL était ignoré.
+      - MONGO_URI=mongodb://mongo:27017/?replicaSet=rs0
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend

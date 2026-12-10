@@ -364,3 +364,152 @@ L'agent doit :
 - Ne jamais effectuer de déploiement ou de modification sensible sans autorisation explicite.
 
 Le développeur conserve la responsabilité des choix d'architecture, de la validation du code, de la sécurité et de la livraison.
+
+
+#design:
+Pour **StockPilot**, nous avons déjà défini les fonctionnalités et les quatre indicateurs principaux du tableau de bord, mais nous n'avons pas encore arrêté officiellement sa direction artistique.
+
+Je te propose un design **SaaS moderne de gestion de stock**, professionnel, épuré et facile à utiliser pour un commerçant qui n'est pas forcément à l'aise avec l'informatique.
+
+L'objectif : en quelques secondes, l'utilisateur doit savoir ce qu'il possède en stock, ce qui manque et ce qui a bougé dans sa boutique.
+
+## **1. Direction artistique proposée**
+
+**Palette proposée**
+
+- Bleu nuit : structure et navigation.
+- Bleu vif : actions principales et éléments actifs.
+- Gris très clair : arrière-plans.
+- Blanc : cartes et surfaces.
+- Vert : stock normal.
+- Rouge : rupture et alertes critiques.
+
+* **Style :** minimaliste, lumineux, professionnel.
+* **Typographie :** Inter.
+* **Formes :** cartes légèrement arrondies, bordures fines, ombres discrètes.
+* **Icônes :** Lucide.
+* **Thème :** clair par défaut ; mode sombre à prévoir.
+* **Responsive :** ordinateur, tablette et téléphone.
+
+## **2. Maquette fonctionnelle du tableau de bord**
+
+Voici comment je vois l'écran principal :
+
+**StockPilot**
+
+**MENU**
+
+**Accueil**
+
+Produits
+
+Catégories
+
+Mouvements
+
+Rapports
+
+Paramètres
+
+# **Bonjour !**
+
+Voici la situation de votre stock aujourd'hui.
+
+# **248**
+
+Produits enregistrés
+
+# **3,8 M**
+
+Valeur du stock
+
+# **12**
+
+Stock faible
+
+# **18**
+
+Mouvements du jour
+
+**Alertes de stock**
+
+12 produits à réapprovisionner
+
+À surveiller
+
+Exemple de visualisation uniquement
+
+**Derniers mouvements**
+
+Riz parfumé 25 kg
+
+Entrée
+
+**+20**
+
+Huile 5 L
+
+Sortie
+
+**-3**
+
+Sucre 1 kg
+
+Entrée
+
+**+15**
+
+Maquette conceptuelle du tableau de bord desktop, avec données fictives. Ce n'est pas encore une interface développée.
+
+## **3. Les autres écrans du projet**
+
+Je propose cette organisation :
+
+[Inventory Management Web App](https://images.openai.com/static-rsc-4/5YdGturrwcrd9kbeQh0T04jv_TzV4p8Ij5gSeQ02mY7pKkEybAEeDNW15GdAjaw6hClPpyJEbYtUyatvgrOLkZPBQIO9_o0lk5K2XLOk-ONOgntSuMlUDbKnHW1WmrE43OcZBHyzVmCTJPdNwrd0-4vy0TALDDxiI0ScNud_xUk?purpose=inline)
+
+**Produits**
+
+Liste des produits, recherche, filtres, SKU, prix, quantité disponible, seuil minimal et état du stock.
+
+[Un meilleur contrôle des stocks grâce à l’utilisation de codes-barres](https://images.openai.com/static-rsc-4/giRoUMmpGe9YPmzj_l7pUOBIt0hLOEQ-qC1aK0wE2s2GjS8RK7rbyLqC3ac5rGPUOhxKFtWZ3LPbHkhDEns1N01hpv3hgZdftPYnDxwIk5qKgJdN_Li5puvcwGYDt3Hf81uu36EZ9bMB8rpFCwKOuhPKmCj08QqrdjrVAHsIoZU?purpose=inline)
+
+**Mouvements de stock**
+
+Enregistrement d'une entrée ou sortie, motif, quantité et historique consultable.
+
+[Inventory Management SaaS Dashboard UI/UX Design by Musemind SaaS for Musemind on Dribbble](https://images.openai.com/static-rsc-4/MwrLYINm3NuKDtkI9Fwz0d2_2YTYjtZFW8D-ABVxOZ8eUI-LkX9ZymRNHQ4fNxOCbiR69QVvyIfTZBUix8TqLDgaGwRql7bdQ5_FiTNO2ZeOVEDcrDv7slZqI0ke4hTRoio60_Ue-V71eS3J09bzm1IRGCbrvwpnqIMrOJZImvc?purpose=inline)
+
+**Catégories**
+
+Organisation des produits par famille, création et modification des catégories.
+
+**Paramètres**
+
+Profil, compte commercial, gestion des utilisateurs et rôles.
+
+## **4. Références visuelles à consulter**
+
+Voici trois pistes intéressantes pour guider la conception :
+
+- [Dribbble – Inventory Management Dashboard](https://dribbble.com/search/inventory-management-dashboard?utm_source=chatgpt.com) : inspiration générale pour les tableaux de bord de stock.
+- [Dribbble – Dashboard Inventory Management](https://dribbble.com/search/dashboard-inventory-management?utm_source=chatgpt.com) : cartes statistiques, graphiques et hiérarchie visuelle.
+- [Dribbble – Inventory Management UI](https://dribbble.com/search/inventory-management-ui?utm_source=chatgpt.com) : pages produits, tableaux et interfaces de gestion.
+
+Ces références servent d'inspiration, pas de modèles à copier.
+
+## **5. Ce que je recommande pour StockPilot**
+
+Je retiendrais un produit qui ressemble à un véritable logiciel SaaS commercialisable, et non à un simple exercice scolaire :
+
+- Interface professionnelle et moderne.
+- Navigation latérale simple.
+- Tableau de bord informatif sans surcharge.
+- Tableaux avec recherche, filtres et pagination.
+- Formulaires faciles à comprendre.
+- Alertes visuelles immédiatement reconnaissables.
+- Interface responsive.
+- Français comme langue initiale.
+
+**Une précision importante :** les quatre indicateurs du tableau de bord sont déjà prévus dans notre cahier des charges ; les couleurs, la typographie et la mise en page restent des propositions à valider.&#x20;
+
+Je te propose de retenir cette direction artistique comme référence officielle de StockPilot, puis de préparer un brief UI/UX complet à transmettre à l'agent avant l'implémentation du frontend.

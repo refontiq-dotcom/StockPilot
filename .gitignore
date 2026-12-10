@@ -9,6 +9,10 @@ venv/
 .venv/
 .env
 
+# Artefacts de build / cache d'outillage
+*egg-info/
+.pytest_cache/
+
 # Node.js
 node_modules/
 npm-debug.log*
@@ -34,3 +38,6 @@ Thumbs.db
 
 # StockPilot local
 *.log
+
+# MongoDB local (distribution + data dev) — jamais à commiter
+.dev/

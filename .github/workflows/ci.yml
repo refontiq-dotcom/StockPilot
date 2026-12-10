@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Les mouvements de stock utilisent des transactions MongoDB, qui exigent
+      # un replica set. On ne peut pas le faire via le bloc « services: » (celui-
+      # ci ne prend que des flags « docker run », jamais d'arguments mongod passés
+      # après l'image). On lance donc le conteneur nous-mêmes, ce qui donne le
+      # contrôle sur l'ordre des arguments — exactement comme en dev local.
+      - name: Start MongoDB (single-node replica set)
+        run: |
+          docker run -d --name mongo -p 27017:27017 \
+            mongo:7.0 mongod --replSet rs0 --bind_ip_all
+
+      - name: Initiate replica set and wait for primary
+        run: |
+          # Initie le replSet une seule fois (idempotent). Le membre unique se
+          # référence lui-même sur localhost:27017.
+          docker exec mongo mongosh --quiet --eval \
+            'try { rs.initiate({ _id: "rs0", members: [ { _id: 0, host: "localhost:27017" } ] }); } catch (e) { }'
+          for i in $(seq 1 60); do
+            out=$(docker exec mongo mongosh --quiet \
+              --eval 'try { print(db.isMaster().isWritablePrimary) } catch (e) { print("false") }')
+            if [ "$out" = "true" ]; then
+              echo "MongoDB is PRIMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MongoDB did not reach PRIMARY in time"
+          exit 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -e .[dev]
+
+      - name: Run backend tests
+        # Pas de « || true » : le job doit échouer si un test échoue.
+        run: |
+          cd backend
+          pytest -v
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        run: |
+          cd frontend
+          npm install
+
+      - name: Run frontend tests
+        run: |
+          cd frontend
+          npm test
+
+      - name: Build frontend (type-check + bundle)
+        # La porte réelle du build (vue-tsc + vite). Sans ça, un type cassé
+        # passerait inaperçu en CI.
+        run: |
+          cd frontend
+          npm run build

@@ -8,7 +8,7 @@ Application de gestion de stock destinée aux petits commerces, boutiques et pet
 
 ## Architecture
 
-Validée V1.5.
+Documentée et validée V1.5 : voir `docs/architecture.md` (arborescence, modules, modèles de données, routes API, règles de sécurité, risques).
 
 ## Stack technique
 
@@ -21,12 +21,13 @@ Validée V1.5.
 
 ## Étapes de réalisation
 
-1. Préparation du dossier, dépôt Git et environnement de travail (en cours)
-2. Initialisation technique : structure frontend/backend et configuration Docker
-3. Back-end : MongoDB, modèles, authentification et API
-4. Front-end : Vue.js, navigation, interface et intégration API
-5. Tests et sécurité : concurrence, isolation, authentification et tests fonctionnels
-6. Finalisation : documentation, vérifications et bilan
+1. ~~Préparation du dossier, dépôt Git et environnement de travail~~ ✅
+2. ~~Architecture documentée et validée (`docs/architecture.md`, V1.5)~~ ✅
+3. Initialisation technique : structure frontend/backend et configuration Docker
+4. Back-end : MongoDB, modèles, authentification et API
+5. Front-end : Vue.js, navigation, interface et intégration API
+6. Tests et sécurité : concurrence, isolation, authentification et tests fonctionnels
+7. Finalisation : documentation, vérifications et bilan
 
 ## Cahier des charges
 

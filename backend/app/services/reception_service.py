@@ -321,7 +321,7 @@ class ReceptionService:
                 # produit cible s'il fait partie du dossier ; un même produit
                 # peut apparaître sur plusieurs lignes, le frais ne se porte
                 # qu'une fois.
-                if target in product_of_index.values() and target not in totals:
+                if target in product_of_index.values():
                     totals[target] = totals.get(target, 0.0) + float(expense.get("amount_xof") or 0.0)
         return totals
 

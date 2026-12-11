@@ -16,6 +16,8 @@ from app.models.purchase import (
     PurchaseStatus,
     PurchaseUpdate,
 )
+from app.models.purchase_expense import PurchaseExpenseCreate
+from app.models.purchase_payment import PurchasePaymentCreate
 from app.repositories import Database, PurchaseRepository, PurchaseExpenseRepository, PurchasePaymentRepository
 
 
@@ -77,7 +79,7 @@ async def create_purchase(
 
     result = await service.create(
         current_user["account_id"],
-        current_user["id"],
+        current_user["_id"],
         data,
     )
     return result
@@ -127,7 +129,7 @@ async def get_purchase(
     """Détail d'un achat avec champs calculés."""
     from app.core.errors import not_found
 
-    doc = await purchase_repo.get(purchase_id, current_user["account_id"], active_only=False)
+    doc = await purchase_repo.get(purchase_id, current_user["account_id"])
     if doc is None:
         raise not_found("Achat introuvable.")
     # On utilise le service pour les champs calculés
@@ -145,7 +147,7 @@ async def get_purchase(
 )
 async def create_purchase_expense(
     purchase_id: str,
-    data: dict,
+    data: PurchaseExpenseCreate,
     current_user: dict = Depends(get_current_user),
     expense_repo: PurchaseExpenseRepository = Depends(get_expense_repo),
     purchase_repo: PurchaseRepository = Depends(get_purchase_repo),
@@ -154,13 +156,13 @@ async def create_purchase_expense(
     from app.core.errors import conflict, not_found
 
     # Vérifier que l'achat existe
-    purchase = await purchase_repo.get(purchase_id, current_user["account_id"], active_only=False)
+    purchase = await purchase_repo.get(purchase_id, current_user["account_id"])
     if purchase is None:
         raise not_found("Achat introuvable.")
 
-    # Vérifier que l'achat n'est pas fermé
-    if purchase.get("status") == PurchaseStatus.CLOSED.value:
-        raise conflict("Cet achat est fermé : dépenses impossibles.", code="PURCHASE_CLOSED")
+    # Vérifier que l'achat n'est pas annulé
+    if purchase.get("status") == PurchaseStatus.CANCELLED.value:
+        raise conflict("Cet achat est annulé : dépenses impossibles.", code="PURCHASE_CANCELLED")
 
     # Vérifier qu'il y a déjà une réception validée
     from app.repositories.receptions import ReceptionRepository
@@ -179,7 +181,6 @@ async def create_purchase_expense(
     result = await ps.create(
         current_user["account_id"],
         purchase_id,
-        current_user["id"],
         data,
     )
     return result
@@ -193,7 +194,7 @@ async def create_purchase_expense(
 )
 async def create_purchase_payment(
     purchase_id: str,
-    data: dict,
+    data: PurchasePaymentCreate,
     current_user: dict = Depends(get_current_user),
     payment_repo: PurchasePaymentRepository = Depends(get_payment_repo),
     purchase_repo: PurchaseRepository = Depends(get_purchase_repo),
@@ -202,7 +203,7 @@ async def create_purchase_payment(
     from app.core.errors import conflict, not_found
 
     # Vérifier que l'achat existe
-    purchase = await purchase_repo.get(purchase_id, current_user["account_id"], active_only=False)
+    purchase = await purchase_repo.get(purchase_id, current_user["account_id"])
     if purchase is None:
         raise not_found("Achat introuvable.")
 
@@ -222,7 +223,7 @@ async def create_purchase_payment(
     result = await ps.create(
         current_user["account_id"],
         purchase_id,
-        current_user["id"],
+        current_user["_id"],
         data,
     )
     return result
@@ -262,7 +263,7 @@ async def regularize_purchase_expenses(
     """Regularise les dépenses d'un achat."""
     from app.core.errors import not_found
 
-    purchase = await purchase_repo.get(purchase_id, current_user["account_id"], active_only=False)
+    purchase = await purchase_repo.get(purchase_id, current_user["account_id"])
     if purchase is None:
         raise not_found("Achat introuvable.")
     # TODO: implémenter la régularisation des dépenses

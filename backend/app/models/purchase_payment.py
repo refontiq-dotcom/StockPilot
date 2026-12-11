@@ -48,6 +48,8 @@ class PurchasePayment(BaseModel):
     @classmethod
     def from_doc(cls, doc: dict) -> "PurchasePayment":
         data = {k: v for k, v in doc.items() if k != "_id"}
+        if "_id" in doc:
+            data["id"] = str(doc["_id"])
         return cls(**data)
 
 

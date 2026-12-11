@@ -129,8 +129,7 @@ class PurchasePaymentService:
 
     @staticmethod
     def _public(doc: dict) -> dict:
-        data = {k: v for k, v in doc.items() if k != "_id"}
-        payment = PurchasePayment.from_doc(data)
+        payment = PurchasePayment.from_doc(doc)
         out = payment.model_dump(mode="json")
         out["id"] = str(doc["_id"])
         return out

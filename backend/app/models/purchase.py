@@ -8,6 +8,8 @@ Multi-devises : le montant d'origine est conservé avec sa devise et son taux ;
 `*_xof` porte la valeur de référence (FCFA) figée à l'écriture.
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 from enum import StrEnum
 from typing import List, Optional
@@ -15,6 +17,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from app.models.money import Money, VALUATION_CURRENCY
+from app.models.purchase_expense import PurchaseExpenseCreate
 
 
 class PurchaseType(StrEnum):

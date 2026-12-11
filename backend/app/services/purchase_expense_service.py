@@ -172,8 +172,7 @@ class PurchaseExpenseService:
 
     @staticmethod
     def _public(doc: dict) -> dict:
-        data = {k: v for k, v in doc.items() if k != "_id"}
-        expense = PurchaseExpense.from_doc(data)
+        expense = PurchaseExpense.from_doc(doc)
         out = expense.model_dump(mode="json")
         out["id"] = str(doc["_id"])
         return out

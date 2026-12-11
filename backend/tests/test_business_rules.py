@@ -437,30 +437,46 @@ class TestBusinessRule10_ServerSideValidation:
         assert response.status_code == 401
 
     async def test_forbidden_role_for_admin_endpoints(
-        self, async_client, test_account, test_category, test_user_regular, auth_headers_user
+        self,
+        async_client,
+        test_account,
+        test_category,
+        test_user_regular,
+        auth_headers_user,
+        auth_headers,
     ):
-        """Utilisateur non-admin peut créer un produit (seule l'isolation compte)."""
-        # test_user_regular et auth_headers_user sont déjà fournis par conftest
-        headers = auth_headers_user
+        """Seuls les admins peuvent créer un produit ; l'isolation inter-comptes reste garantie.
 
+        Depuis le commit « add admin permissions to product routes », la création de
+        produit est restreinte aux admins (require_admin). Un non-admin reçoit donc
+        une 403 sur les routes admin, quel que soit son compte.
+        """
+        payload = {
+            "name": "Tentative",
+            "sku": "FORB-01",
+            "category_id": str(test_category.id),
+            "purchase_price": 10,
+            "selling_price": 20,
+            "quantity": 10,
+            "minimum_quantity": 1,
+        }
+
+        # Non-admin (role=user) : refusé, même s'il est bien authentifié dans son compte.
         response = await async_client.post(
             "/api/products",
-            headers=headers,
-            json={
-                "name": "Tentative",
-                "sku": "FORB-01",
-                "category_id": str(test_category.id),
-                "purchase_price": 10,
-                "selling_price": 20,
-                "quantity": 10,
-                "minimum_quantity": 1
-            }
+            headers=auth_headers_user,
+            json=payload,
         )
-        # Un utilisateur non-admin PEUT créer un produit (pas de restriction admin-only sur les produits)
-        # Le test vérifie que l'isolation inter-comptes fonctionne
-        assert response.status_code == 201
-        # Le produit est créé dans le compte de l'utilisateur
-        assert response.json()["account_id"] == str(test_account.id)
+        assert response.status_code == 403
+
+        # Admin : la création aboutit, dans son propre compte (isolation inter-comptes).
+        admin_response = await async_client.post(
+            "/api/products",
+            headers=auth_headers,
+            json=payload,
+        )
+        assert admin_response.status_code == 201
+        assert admin_response.json()["account_id"] == str(test_account.id)
 
 
 class TestAdditionalRules:

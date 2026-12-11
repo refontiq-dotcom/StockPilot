@@ -11,7 +11,18 @@ from fastapi import Depends, Header, HTTPException, status
 from app.config import settings
 from app.core.security import decode_access_token
 from app.repositories import Database, UserRepository
-from app.services import AuthService, CategoryService, DashboardService, MovementService, ProductService
+from app.services import (
+    AuthService,
+    CategoryService,
+    DashboardService,
+    ImportService,
+    MovementService,
+    ProductService,
+    PurchaseExpenseService,
+    PurchasePaymentService,
+    PurchaseService,
+    ReceptionService,
+)
 
 
 async def get_db() -> Database:
@@ -76,3 +87,23 @@ def get_movement_service(db: Database = Depends(get_db)) -> MovementService:
 
 def get_dashboard_service(db: Database = Depends(get_db)) -> DashboardService:
     return DashboardService(db)
+
+
+def get_purchase_service(db: Database = Depends(get_db)) -> PurchaseService:
+    return PurchaseService(db)
+
+
+def get_purchase_expense_service(db: Database = Depends(get_db)) -> PurchaseExpenseService:
+    return PurchaseExpenseService(db)
+
+
+def get_purchase_payment_service(db: Database = Depends(get_db)) -> PurchasePaymentService:
+    return PurchasePaymentService(db)
+
+
+def get_reception_service(db: Database = Depends(get_db)) -> ReceptionService:
+    return ReceptionService(db)
+
+
+def get_import_service(db: Database = Depends(get_db)) -> ImportService:
+    return ImportService(db)

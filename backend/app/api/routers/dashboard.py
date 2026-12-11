@@ -1,8 +1,7 @@
-"""Routes tableau de bord (résumé + alertes)."""
+"""Routes tableau de bord (résumé + alertes + KPIs achats)."""
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-
 from app.api.deps import get_current_user, get_dashboard_service
 from app.services.dashboard_service import DashboardService
 
@@ -24,6 +23,13 @@ class Alert(BaseModel):
     minimum_quantity: int
     message: str
     level: str  # "warning" | "critical"
+
+
+class PurchaseKPIs(BaseModel):
+    totals_by_status: dict
+    dues_by_supplier: list[dict]
+    dues_by_carrier: list[dict]
+    receptions_in_progress: dict
 
 
 @router.get("/summary", response_model=DashboardSummary)
@@ -49,3 +55,12 @@ async def dashboard_alerts(
     current_user: dict = Depends(get_current_user),
 ):
     return await service.alerts(current_user["account_id"], limit=limit)
+
+
+@router.get("/purchases-kpis", response_model=PurchaseKPIs)
+async def dashboard_purchases_kpis(
+    service: DashboardService = Depends(get_dashboard_service),
+    current_user: dict = Depends(get_current_user),
+):
+    """KPIs achats pour le dashboard (spec §14)."""
+    return await service.purchases_kpis(current_user["account_id"])

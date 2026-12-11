@@ -23,6 +23,10 @@ class ProductRepository:
             "selling_price": fields["selling_price"],
             "quantity": fields.get("quantity", 0),
             "minimum_quantity": fields.get("minimum_quantity", 0),
+            # Physiques (allocation poids/volume, module Achats) — optionnels,
+            # additifs : absents sur les anciens documents (défauts par produit).
+            "weight_kg": fields.get("weight_kg"),
+            "volume_m3": fields.get("volume_m3"),
             "active": True,
             "created_at": self.db.now(),
             "updated_at": self.db.now(),
@@ -93,7 +97,7 @@ class ProductRepository:
 
     async def update(self, product_id: str, account_id: str, **fields) -> Optional[dict]:
         set_doc: dict = {}
-        for key in ("name", "description", "purchase_price", "selling_price", "minimum_quantity"):
+        for key in ("name", "description", "purchase_price", "selling_price", "minimum_quantity", "weight_kg", "volume_m3"):
             if key in fields:
                 set_doc[key] = fields[key]
         if "category_id" in fields:

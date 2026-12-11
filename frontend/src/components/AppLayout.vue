@@ -10,6 +10,10 @@ import {
   PlusCircle,
   ScrollText,
   Settings,
+  Truck,
+  ShoppingBag,
+  Factory,
+  FileText,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 
@@ -23,6 +27,10 @@ const nav = [
   { to: '/categories', icon: FolderTree, label: 'Catégories' },
   { to: '/movements', icon: PlusCircle, label: 'Mouvements' },
   { to: '/history', icon: ScrollText, label: 'Historique' },
+  { to: '/suppliers', icon: Factory, label: 'Fournisseurs' },
+  { to: '/carriers', icon: Truck, label: 'Transitaires' },
+  { to: '/purchases', icon: ShoppingBag, label: 'Achats' },
+  { to: '/receptions', icon: FileText, label: 'Réceptions' },
   { to: '/settings', icon: Settings, label: 'Paramètres' },
 ]
 

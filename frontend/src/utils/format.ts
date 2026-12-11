@@ -1,8 +1,12 @@
 /** Petits helpers de formatage (dates ISO → fr-FR, montants). */
 
+/** Montants exprimés en franc CFA (XOF) — devise de l'application. */
 const currency = new Intl.NumberFormat('fr-FR', {
   style: 'currency',
-  currency: 'EUR',
+  currency: 'XOF',
+  currencyDisplay: 'narrowSymbol',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
 })
 
 export function formatCurrency(value: number): string {

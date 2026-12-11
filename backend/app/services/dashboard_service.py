@@ -11,6 +11,10 @@ class DashboardService:
         self.db = db
         self.products = ProductRepository(db)
         self.movements = MovementRepository(db)
+        self.purchases = db.purchases
+        self.receptions = db.receptions
+        self.suppliers = db.suppliers
+        self.carriers = db.carriers
 
     async def summary(self, account_id: str) -> dict:
         total = await self.products.count(account_id, active_only=True)
@@ -70,4 +74,48 @@ class DashboardService:
         return {
             "today_count": today_count,
             "recent_movements": recent,
+        }
+
+    # --- Achats: KPIs pour le dashboard (spec §14) ---------------------------
+    async def purchases_kpis(self, account_id: str) -> dict:
+        """KPIs d'achats pour le tableau de bord.
+
+        Retourne:
+        - totals_by_status: {ordered, partially_received, received, cancelled} en XOF
+        - dues_by_supplier: liste des fournisseurs avec dû XOF > 0
+        - dues_by_carrier: liste des transporteurs avec encaissé XOF > 0
+        - receptions_in_progress: réceptions non validées (pending/partial)
+        """
+        # 1. Totaux par statut (hors annulés)
+        totals_by_status = await self.purchases.count_by_status(account_id)
+
+        # 2. Dûs fournisseurs (acheté - payé > 0)
+        supplier_balances = await self.suppliers.balances(account_id)
+        dues_by_supplier = [
+            {"supplier_id": sid, "purchased_xof": v["purchased_xof"], "paid_xof": v["paid_xof"], "due_xof": v["due_xof"], "purchase_count": v["purchase_count"]}
+            for sid, v in supplier_balances.items()
+            if v["due_xof"] > 0
+        ]
+
+        # 3. Dûs transporteurs (montant encaissé pour le transitaire)
+        carrier_balances = await self.carriers.balances(account_id)
+        dues_by_carrier = [
+            {"carrier_id": cid, "paid_xof": v["paid_xof"], "purchase_count": v["purchase_count"]}
+            for cid, v in carrier_balances.items()
+            if v["paid_xof"] > 0
+        ]
+
+        # 4. Réceptions en cours (pending + partial)
+        pipeline = [
+            {"$match": {"account_id": account_id, "status": {"$in": ["pending", "partial"]}}},
+            {"$group": {"_id": "$status", "count": {"$sum": 1}}},
+        ]
+        receptions_cursor = await self.receptions.coll.aggregate(pipeline).to_list(length=10)
+        receptions_in_progress = {row["_id"]: row["count"] for row in receptions_cursor}
+
+        return {
+            "totals_by_status": totals_by_status,
+            "dues_by_supplier": dues_by_supplier,
+            "dues_by_carrier": dues_by_carrier,
+            "receptions_in_progress": receptions_in_progress,
         }

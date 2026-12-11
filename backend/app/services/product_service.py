@@ -47,6 +47,8 @@ class ProductService:
                 selling_price=data.selling_price,
                 quantity=data.quantity,
                 minimum_quantity=data.minimum_quantity,
+                weight_kg=getattr(data, "weight_kg", None),
+                volume_m3=getattr(data, "volume_m3", None),
             )
         except DuplicateKeyError:
             # Garde-fou final (index unique `{ account_id, sku }`) : une course
@@ -89,6 +91,11 @@ class ProductService:
             raise not_found("Produit introuvable.")
 
         fields = {k: getattr(data, k) for k in _MUTABLE if getattr(data, k, None) is not None}
+        # Champs physiques (allocation poids/volume) : transmissibles, y compris
+        # à None (permet de les retirer). Toujours présents dans le payload.
+        for k in ("weight_kg", "volume_m3"):
+            if hasattr(data, k):
+                fields[k] = getattr(data, k)
         doc = await self.products.update(product_id, account_id, **fields)
         if doc is None:
             raise not_found("Produit introuvable.")

@@ -6,10 +6,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from app.api.routers import auth, categories, dashboard, movements, products
+from app.api.routers import auth, carriers, categories, dashboard, movements, products, purchases, suppliers
 from app.config import settings
 from app.core.errors import register_exception_handlers
-from app.repositories import Database
+from app.repositories import Database, CurrencyRepository
 
 
 @asynccontextmanager
@@ -18,6 +18,8 @@ async def lifespan(app: FastAPI):
     client = AsyncIOMotorClient(settings.mongo_uri)
     db = Database(client[settings.mongo_db])
     await db.ensure_indexes()
+    # Catalogue des devises (spéc. §8) : idempotent, XOF + USD/EUR/CNY par défaut.
+    await CurrencyRepository(db).seed_catalog()
     app.state.db = db
     app.state.client = client
     yield
@@ -45,8 +47,11 @@ register_exception_handlers(app)
 app.include_router(auth.router, prefix="/api")
 app.include_router(categories.router, prefix="/api")
 app.include_router(products.router, prefix="/api")
+app.include_router(purchases.router, prefix="/api")
 app.include_router(movements.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
+app.include_router(suppliers.router, prefix="/api")
+app.include_router(carriers.router, prefix="/api")
 
 
 @app.get("/health")

@@ -34,6 +34,17 @@ class Database:
         self.products: AsyncCollection = db["products"]
         self.stock_movements: AsyncCollection = db["stock_movements"]
         self.login_attempts: AsyncCollection = db["login_attempts"]
+        # --- Module Achats & coûts d'acquisition (spéc. §3-§15) ---
+        self.suppliers: AsyncCollection = db["suppliers"]
+        self.carriers: AsyncCollection = db["carriers"]
+        self.purchases: AsyncCollection = db["purchases"]
+        self.purchase_expenses: AsyncCollection = db["purchase_expenses"]
+        self.purchase_payments: AsyncCollection = db["purchase_payments"]
+        self.receptions: AsyncCollection = db["receptions"]
+        self.cost_history: AsyncCollection = db["cost_history"]
+        self.import_shipments: AsyncCollection = db["import_shipments"]
+        self.currencies: AsyncCollection = db["currencies"]
+        self.exchange_rates: AsyncCollection = db["exchange_rates"]
 
     @staticmethod
     def oid(id: Optional[str]) -> Optional[object]:
@@ -71,3 +82,17 @@ class Database:
         )
         await self.login_attempts.create_index("email")
         await self.login_attempts.create_index("expires_at", expireAfterSeconds=0)
+        # --- Module Achats & coûts d'acquisition : index additifs, isolés par compte ---
+        await self.suppliers.create_index([("account_id", ASCENDING), ("name", ASCENDING)], unique=True,
+                                          collation={"locale": "en", "strength": 2})
+        await self.carriers.create_index([("account_id", ASCENDING), ("name", ASCENDING)], unique=True,
+                                         collation={"locale": "en", "strength": 2})
+        await self.purchases.create_index([("account_id", ASCENDING), ("created_at", DESCENDING)])
+        await self.purchases.create_index([("account_id", ASCENDING), ("supplier_id", ASCENDING)])
+        await self.purchases.create_index([("account_id", ASCENDING), ("status", ASCENDING)])
+        await self.purchase_expenses.create_index([("account_id", ASCENDING), ("purchase_id", ASCENDING)])
+        await self.purchase_payments.create_index([("account_id", ASCENDING), ("purchase_id", ASCENDING)])
+        await self.receptions.create_index([("account_id", ASCENDING), ("purchase_id", ASCENDING)])
+        await self.cost_history.create_index([("account_id", ASCENDING), ("product_id", ASCENDING)])
+        await self.import_shipments.create_index([("account_id", ASCENDING), ("status", ASCENDING)])
+        await self.exchange_rates.create_index([("account_id", ASCENDING), ("currency", ASCENDING)], unique=True)

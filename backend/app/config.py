@@ -5,14 +5,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Paramètres du service, tous pilotables par variables d'environnement.
 
-    Aucune valeur sensible n'est codée en dur ici : les défauts sont sûrs pour le
-    développement local et doivent être remplacés en CI/production via .env.
+    Les déploiements sont considérés comme production par défaut : le mode
+    développement doit être explicitement sélectionné.
     """
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Environnement : production impose un secret JWT dédié et suffisamment long.
-    app_env: str = "development"
+    app_env: str = "production"
 
     # Base de données
     mongo_uri: str = "mongodb://127.0.0.1:27017/?replicaSet=rs0"

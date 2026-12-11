@@ -39,12 +39,19 @@ class PurchasePaymentRepository:
             self._stringify(doc)
         return cursor
 
-    async def total_paid_xof(self, purchase_id: str, account_id: str, payee_kind: Optional[str] = None) -> float:
+    async def total_paid_xof(
+        self,
+        purchase_id: str,
+        account_id: str,
+        payee_kind: Optional[str] = None,
+        *,
+        session: Optional[ClientSession] = None,
+    ) -> float:
         query: dict = {"account_id": account_id, "purchase_id": self.db.oid(purchase_id)}
         if payee_kind:
             query["payee_kind"] = payee_kind
         pipeline = [{"$match": query}, {"$group": {"_id": None, "total": {"$sum": "$amount_xof"}}}]
-        result = await self.coll.aggregate(pipeline).to_list(length=1)
+        result = await self.coll.aggregate(pipeline, session=session).to_list(length=1)
         return result[0]["total"] if result else 0.0
 
     @staticmethod

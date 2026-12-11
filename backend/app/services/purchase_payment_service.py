@@ -12,7 +12,11 @@ Règles métier :
 - Un achat annulé n'accepte plus de paiement.
 """
 
+import asyncio
 from typing import Optional
+
+from pymongo import ReturnDocument
+from pymongo.errors import OperationFailure
 
 from app.core.errors import ApiError, conflict, not_found
 from app.models.money import VALUATION_CURRENCY
@@ -57,16 +61,6 @@ class PurchasePaymentService:
         rate = await resolve_rate(self.currencies, account_id, currency, data.rate_to_xof)
         amount_xof = to_xof(data.amount, currency, rate)
 
-        # Contrôle du dû (tous paiements du dossier, fournisseur ET transitaire).
-        paid_xof = await self.payments.total_paid_xof(purchase_id, account_id)
-        due_xof = purchase.get("total_xof", 0.0) - paid_xof
-        if amount_xof > due_xof + _DUE_TOLERANCE:
-            raise conflict(
-                f"Paiement supérieur au dû de l'achat (dû : {due_xof:,.0f} XOF, "
-                f"paiement : {amount_xof:,.0f} XOF). Les crédits ne sont pas pris en charge (v1).",
-                code="PAYMENT_EXCEEDS_DUE",
-            )
-
         doc = {
             "account_id": account_id,
             "purchase_id": self.db.oid(purchase_id),
@@ -82,8 +76,54 @@ class PurchasePaymentService:
             "created_at": self.db.now(),
             "created_by": self.db.oid(user_id),
         }
-        await self.payments.create(doc)
-        return await self.get(account_id, doc["_id"])
+
+        # Sérialise les paiements d'un même achat en écrivant sur le document
+        # parent DANS la transaction. Deux transactions concurrentes entrent
+        # alors en conflit d'écriture ; la seconde est rejouée et relit le solde.
+        for attempt in range(8):
+            try:
+                async with await self.db.raw.client.start_session() as session:
+                    async with session.start_transaction():
+                        locked_purchase = await self.db.purchases.find_one_and_update(
+                            {
+                                "_id": self.db.oid(purchase_id),
+                                "account_id": account_id,
+                                "status": {"$ne": PurchaseStatus.CANCELLED.value},
+                            },
+                            {"$inc": {"payment_sequence": 1}},
+                            return_document=ReturnDocument.AFTER,
+                            session=session,
+                        )
+                        if locked_purchase is None:
+                            current = await self.purchases.get(purchase_id, account_id)
+                            if current is None:
+                                raise not_found("Achat introuvable.")
+                            raise conflict(
+                                "Un achat annulé ne peut plus être payé.",
+                                code="PURCHASE_CANCELLED",
+                            )
+
+                        paid_xof = await self.payments.total_paid_xof(
+                            purchase_id, account_id, session=session
+                        )
+                        due_xof = float(locked_purchase.get("total_xof") or 0.0) - paid_xof
+                        if amount_xof > due_xof + _DUE_TOLERANCE:
+                            raise conflict(
+                                f"Paiement supérieur au dû de l'achat (dû : {due_xof:,.0f} XOF, "
+                                f"paiement : {amount_xof:,.0f} XOF). Les crédits ne sont pas pris en charge (v1).",
+                                code="PAYMENT_EXCEEDS_DUE",
+                            )
+                        payment_doc = dict(doc)
+                        await self.payments.create(payment_doc, session=session)
+                        created_payment_id = payment_doc["_id"]
+                return await self.get(account_id, created_payment_id)
+            except OperationFailure as exc:
+                retryable = exc.code == 112 or exc.has_error_label("TransientTransactionError")
+                if not retryable or attempt == 7:
+                    raise
+                await asyncio.sleep(0.02 * (attempt + 1))
+
+        raise RuntimeError("Impossible de finaliser le paiement après plusieurs conflits.")
 
     async def _check_payee(self, account_id: str, purchase: dict, payee_kind: PayeeKind, payee_id: str) -> None:
         """Le payeur d'un achat est figé : fournisseur du dossier, ou transitaire s'il en a un."""

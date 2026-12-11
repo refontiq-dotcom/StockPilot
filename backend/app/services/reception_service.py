@@ -166,9 +166,21 @@ class ReceptionService:
         ordered_by_index = {i: line for i, line in enumerate(purchase_lines)}
         received_by_index = await self._validated_received_by_line(purchase["id"], account_id)
 
-        allocable_total = await self.expenses.allocable_total_xof(purchase["id"], account_id)
         all_expenses = await self.expenses.list_for_purchase(purchase["id"], account_id)
+        # Les frais affectés directement à un produit ne doivent pas être
+        # comptés une seconde fois dans le pot commun réparti au prorata de la valeur.
+        allocable_total = self._shared_allocable_total(all_expenses)
         direct_totals = self._direct_expense_totals(all_expenses, ordered_by_index)
+        ordered_quantity_by_product: dict = {}
+        received_quantity_by_product: dict = {}
+        for index, line in ordered_by_index.items():
+            product_id = _pid(line.get("product_id"))
+            ordered_quantity_by_product[product_id] = (
+                ordered_quantity_by_product.get(product_id, 0) + int(line.get("quantity", 0))
+            )
+            received_quantity_by_product[product_id] = (
+                received_quantity_by_product.get(product_id, 0) + received_by_index.get(index, 0)
+            )
 
         order_total_xof = float(purchase.get("total_xof") or 0.0)
         lines_doc: List[dict] = []
@@ -206,7 +218,18 @@ class ReceptionService:
             )
             good = entry.received_quantity
             base_value = line_xof / ordered_qty * good if ordered_qty > 0 else 0.0
-            direct_part = direct_totals.get(_pid(ordered.get("product_id")), 0.0)
+            product_id = _pid(ordered.get("product_id"))
+            product_ordered_qty = ordered_quantity_by_product.get(product_id, 0)
+            product_received_before = received_quantity_by_product.get(product_id, 0)
+            product_received_after = product_received_before + good
+            direct_total = direct_totals.get(product_id, 0.0)
+            direct_part = self._direct_expense_share(
+                direct_total,
+                product_received_before,
+                good,
+                product_ordered_qty,
+            )
+            received_quantity_by_product[product_id] = product_received_after
             # Règle 3 : les unités endommagées restent tracées, leur coût est
             # absorbé par les unités saines.
             unit_cost = (
@@ -262,6 +285,21 @@ class ReceptionService:
         return by_index
 
     @staticmethod
+    def _shared_allocable_total(expenses: List[dict]) -> float:
+        """Total des frais incorporables à répartir dans le pot commun.
+
+        Les frais directs (y compris les anciens documents sans méthode mais
+        avec product_id) sont exclus : ils sont traités séparément par produit.
+        """
+        return sum(
+            float(expense.get("amount_xof") or 0.0)
+            for expense in expenses
+            if expense.get("allocable")
+            and expense.get("allocation_method") != "direct"
+            and not (expense.get("allocation_method") is None and expense.get("product_id"))
+        )
+
+    @staticmethod
     def _direct_expense_totals(expenses: List[dict], ordered_by_index: dict) -> dict:
         """Parts de frais DIRECT, par produit du dossier (règle 3)."""
         product_of_index = {
@@ -283,9 +321,28 @@ class ReceptionService:
                 # produit cible s'il fait partie du dossier ; un même produit
                 # peut apparaître sur plusieurs lignes, le frais ne se porte
                 # qu'une fois.
-                if target in product_of_index.values() and target not in totals:
+                if target in product_of_index.values():
                     totals[target] = totals.get(target, 0.0) + float(expense.get("amount_xof") or 0.0)
         return totals
+
+    @staticmethod
+    def _direct_expense_share(
+        total_xof: float,
+        previously_received: int,
+        received_now: int,
+        ordered_total: int,
+    ) -> float:
+        """Part incrémentale d'un frais direct selon les quantités réceptionnées.
+
+        La différence entre deux cumuls évite de réimputer le frais complet
+        à chaque réception et répartit aussi correctement les lignes répétées
+        d'un même produit dans un achat.
+        """
+        if ordered_total <= 0 or received_now <= 0:
+            return 0.0
+        before = total_xof * previously_received / ordered_total
+        after = total_xof * (previously_received + received_now) / ordered_total
+        return after - before
 
     # --- Transaction de validation (règle 2) -----------------------------------
     async def _validate_in_transaction(

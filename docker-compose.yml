@@ -22,6 +22,10 @@ services:
     environment:
       # Le service lit MONGO_URI (voir app/config.py) ; MONGO_URL était ignoré.
       - MONGO_URI=mongodb://mongo:27017/?replicaSet=rs0
+      # Les valeurs de développement sont locales ; définir APP_ENV=production
+      # et un JWT_SECRET fort dans l'environnement du déploiement.
+      - APP_ENV=${APP_ENV:-development}
+      - JWT_SECRET=${JWT_SECRET:-dev-only-change-me-dont-use-in-prod}
     depends_on:
       mongo:
         condition: service_healthy

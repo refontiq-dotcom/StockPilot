@@ -113,8 +113,10 @@ class PurchasePaymentService:
                                 f"paiement : {amount_xof:,.0f} XOF). Les crédits ne sont pas pris en charge (v1).",
                                 code="PAYMENT_EXCEEDS_DUE",
                             )
-                        await self.payments.create(doc, session=session)
-                return await self.get(account_id, doc["_id"])
+                        payment_doc = dict(doc)
+                        await self.payments.create(payment_doc, session=session)
+                        created_payment_id = payment_doc["_id"]
+                return await self.get(account_id, created_payment_id)
             except OperationFailure as exc:
                 retryable = exc.code == 112 or exc.has_error_label("TransientTransactionError")
                 if not retryable or attempt == 7:

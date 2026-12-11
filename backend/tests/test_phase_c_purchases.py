@@ -3,6 +3,7 @@
 Teste le flux complet : fournisseur → achat → paiement → réception.
 """
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import AsyncGenerator
 from types import SimpleNamespace
@@ -1108,3 +1109,63 @@ class TestPhaseCIntegration:
         assert balance["purchased_xof"] == 1000.00
         assert balance["paid_xof"] == 500.00
         assert balance["due_xof"] == 500.00
+
+
+class TestConcurrentPurchasePayments:
+    async def test_simultaneous_payments_cannot_exceed_purchase_due(
+        self,
+        payment_service,
+        payment_repo,
+        purchase_repo,
+        test_account: SimpleNamespace,
+        test_supplier: SimpleNamespace,
+        test_product,
+    ):
+        """Deux paiements simultanés de 60 % ne peuvent pas dépasser un dû de 100 %."""
+        purchase = await purchase_repo.create({
+            "account_id": test_account.id,
+            "user_id": ObjectId(test_account.id),
+            "reference": "ACH-CONCURRENT-PAYMENT",
+            "type": PurchaseType.LOCAL.value,
+            "supplier_id": ObjectId(test_supplier.id),
+            "order_date": datetime.now(),
+            "currency": VALUATION_CURRENCY,
+            "rate_to_xof": 1.0,
+            "lines": [{
+                "product_id": ObjectId(test_product.id),
+                "quantity": 10,
+                "unit_price": 100.00,
+                "discount": 0.00,
+                "total": 1000.00,
+                "total_xof": 1000.00,
+            }],
+            "total": 1000.00,
+            "total_xof": 1000.00,
+            "status": PurchaseStatus.ORDERED.value,
+            "created_at": datetime.now(),
+        })
+
+        payload = PurchasePaymentCreate(
+            payee_kind=PayeeKind.SUPPLIER,
+            payee_id=str(test_supplier.id),
+            amount=600.00,
+            currency=VALUATION_CURRENCY,
+            method=PaymentMethod.TRANSFER,
+        )
+
+        results = await asyncio.gather(
+            payment_service.create(
+                test_account.id, purchase["_id"], test_account.id, payload
+            ),
+            payment_service.create(
+                test_account.id, purchase["_id"], test_account.id, payload
+            ),
+            return_exceptions=True,
+        )
+
+        successes = [result for result in results if not isinstance(result, Exception)]
+        failures = [result for result in results if isinstance(result, Exception)]
+        assert len(successes) == 1
+        assert len(failures) == 1
+        assert getattr(failures[0], "code", None) == "PAYMENT_EXCEEDS_DUE"
+        assert await payment_repo.total_paid_xof(purchase["_id"], test_account.id) == pytest.approx(600.0)

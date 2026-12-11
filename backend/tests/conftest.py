@@ -16,6 +16,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 # Définir les variables d'environnement AVANT d'importer l'app.
 # Les noms correspondent exactement à ce que lit app/config.py (BaseSettings,
 # prefixe vide) : MONGO_URI / MONGO_DB / JWT_EXPIRES_MINUTES.
+os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("MONGO_URI", "mongodb://127.0.0.1:27017/?replicaSet=rs0")
 os.environ.setdefault("MONGO_DB", "stockpilot_test")
 os.environ.setdefault("JWT_SECRET", "test-secret-change-in-production")

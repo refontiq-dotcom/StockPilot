@@ -169,15 +169,7 @@ class ReceptionService:
         all_expenses = await self.expenses.list_for_purchase(purchase["id"], account_id)
         # Les frais affectés directement à un produit ne doivent pas être
         # comptés une seconde fois dans le pot commun réparti au prorata de la valeur.
-        allocable_total = sum(
-            float(expense.get("amount_xof") or 0.0)
-            for expense in all_expenses
-            if expense.get("allocable")
-            and not (
-                expense.get("allocation_method") == "direct"
-                or (expense.get("allocation_method") is None and expense.get("product_id"))
-            )
-        )
+        allocable_total = self._shared_allocable_total(all_expenses)
         direct_totals = self._direct_expense_totals(all_expenses, ordered_by_index)
         ordered_quantity_by_product: dict = {}
         received_quantity_by_product: dict = {}
@@ -291,6 +283,21 @@ class ReceptionService:
                     "received_quantity", 0
                 )
         return by_index
+
+    @staticmethod
+    def _shared_allocable_total(expenses: List[dict]) -> float:
+        """Total des frais incorporables à répartir dans le pot commun.
+
+        Les frais directs (y compris les anciens documents sans méthode mais
+        avec product_id) sont exclus : ils sont traités séparément par produit.
+        """
+        return sum(
+            float(expense.get("amount_xof") or 0.0)
+            for expense in expenses
+            if expense.get("allocable")
+            and expense.get("allocation_method") != "direct"
+            and not (expense.get("allocation_method") is None and expense.get("product_id"))
+        )
 
     @staticmethod
     def _direct_expense_totals(expenses: List[dict], ordered_by_index: dict) -> dict:

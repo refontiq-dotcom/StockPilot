@@ -8,8 +8,10 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
+from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import get_current_user, require_admin, get_db
+from app.core.errors import conflict, not_found
 from app.models.carrier import CarrierCreate, CarrierUpdate, CarrierPublic, CarrierWithStats
 from app.repositories import Database, CarrierRepository
 
@@ -55,7 +57,10 @@ async def create_carrier(
     repo: CarrierRepository = Depends(get_carrier_repo),
 ):
     """Crée un transitaire (admin only)."""
-    doc = await repo.create(current_user["account_id"], **data.model_dump())
+    try:
+        doc = await repo.create(current_user["account_id"], **data.model_dump())
+    except DuplicateKeyError:
+        raise conflict("Un transitaire porte déjà ce nom dans ce compte.", code="CARRIER_EXISTS")
     return CarrierPublic.from_carrier(doc)
 
 
@@ -118,13 +123,15 @@ async def update_carrier(
     repo: CarrierRepository = Depends(get_carrier_repo),
 ):
     """Met à jour un transitaire (admin only)."""
-    updated = await repo.update(
-        carrier_id,
-        current_user["account_id"],
-        **data.model_dump(exclude_unset=True),
-    )
+    try:
+        updated = await repo.update(
+            carrier_id,
+            current_user["account_id"],
+            **data.model_dump(exclude_unset=True),
+        )
+    except DuplicateKeyError:
+        raise conflict("Un transitaire porte déjà ce nom dans ce compte.", code="CARRIER_EXISTS")
     if updated is None:
-        from app.core.errors import not_found
         raise not_found("Transitaire introuvable.")
     return CarrierPublic.from_carrier(updated)
 

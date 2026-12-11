@@ -44,13 +44,14 @@ class PurchaseRepository:
     async def create(self, doc: dict, *, session: Optional[ClientSession] = None) -> dict:
         """Insère le dossier d'achat (les champs `account_id`/`user_id` sont déjà dans `doc`)."""
         result = await self.coll.insert_one(doc, session=session)
-        doc["_id"] = str(result.inserted_id)
+        doc["_id"] = result.inserted_id
+        self._stringify(doc)
         return doc
 
     async def get(self, purchase_id: str, account_id: str) -> Optional[dict]:
         doc = await self.coll.find_one({"_id": self.db.oid(purchase_id), "account_id": account_id})
         if doc:
-            doc["_id"] = str(doc["_id"])
+            self._stringify(doc)
         return doc
 
     async def list(
@@ -117,9 +118,9 @@ class PurchaseRepository:
 
     async def set_status(self, purchase_id: str, account_id: str, status: str, *, session: Optional[ClientSession] = None) -> Optional[dict]:
         now = self.db.now()
-        update: dict = {"$set": {"status": status}}
+        update: dict = {"status": status}
         if status == "received":
-            update["$set"]["received_at"] = now
+            update["received_at"] = now
         return await self.update(purchase_id, account_id, update, session=session)
 
     # --- Lignes (relecture pour répartition) --------------------------------
@@ -147,6 +148,10 @@ class PurchaseRepository:
     @staticmethod
     def _stringify(doc: dict) -> None:
         doc["_id"] = str(doc["_id"])
+        doc["id"] = doc["_id"]
         for key in ("supplier_id", "carrier_id", "user_id"):
             if doc.get(key):
                 doc[key] = str(doc[key])
+        for line in doc.get("lines") or []:
+            if line.get("product_id"):
+                line["product_id"] = str(line["product_id"])

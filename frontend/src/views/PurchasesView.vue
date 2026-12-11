@@ -11,7 +11,7 @@ import { useAuthStore } from '../stores/auth'
 import type {
   Paginated, PurchasePublic, PurchaseWithStats, PurchaseCreate, PurchaseUpdate,
   PurchaseLineCreate,
-  SupplierPublic, CarrierPublic, ProductPublic
+  SupplierPublic, CarrierPublic, ProductPublic, CategoryWithCount
 } from '../types/api'
 import { formatCurrency } from '../utils/format'
 
@@ -36,21 +36,34 @@ onMounted(() => {
   void refresh()
 })
 
-// --- Dépendances (fournisseurs, transitaires, produits) ---
+// --- Dépendances (fournisseurs, transitaires, produits, catégories) ---
 const suppliers = ref<SupplierPublic[]>([])
 const carriers = ref<CarrierPublic[]>([])
 const products = ref<ProductPublic[]>([])
+const categories = ref<CategoryWithCount[]>([])
+
+const supplierMap = computed(() => new Map(suppliers.value.map((s) => [s.id, s])))
+const carrierMap = computed(() => new Map(carriers.value.map((c) => [c.id, c])))
+const productMap = computed(() => new Map(products.value.map((p) => [p.id, p])))
+const categoryMap = computed(() => new Map(categories.value.map((c) => [c.id, c])))
+
+const supplierName = (id: string) => supplierMap.value.get(id)?.name ?? id
+const carrierName = (id?: string | null) => (id ? (carrierMap.value.get(id)?.name ?? id) : '—')
+const productOf = (id: string) => productMap.value.get(id)
+const categoryName = (id?: string | null) => (id ? (categoryMap.value.get(id)?.name ?? 'Sans catégorie') : 'Sans catégorie')
 
 async function loadDependencies() {
   try {
-    const [s, c, p] = await Promise.all([
-      http.get<SupplierPublic[]>('/suppliers', { params: { active_only: true } }),
-      http.get<CarrierPublic[]>('/carriers', { params: { active_only: true } }),
-      http.get<ProductPublic[]>('/products', { params: { active_only: true } }),
+    const [s, c, p, cat] = await Promise.all([
+      http.get<Paginated<SupplierPublic>>('/suppliers', { params: { active_only: true, page_size: 100 } }),
+      http.get<Paginated<CarrierPublic>>('/carriers', { params: { active_only: true, page_size: 100 } }),
+      http.get<Paginated<ProductPublic>>('/products', { params: { active_only: true, page_size: 100 } }),
+      http.get<CategoryWithCount[]>('/categories'),
     ])
-    suppliers.value = s.data
-    carriers.value = c.data
-    products.value = p.data
+    suppliers.value = s.data.items
+    carriers.value = c.data.items
+    products.value = p.data.items
+    categories.value = cat.data
   } catch (error) {
     console.error('Erreur chargement dépendances:', error)
   }
@@ -111,7 +124,28 @@ function formTotal(): number {
   return form.value.lines.reduce((sum, l) => sum + lineTotal(l), 0)
 }
 
+function onProductChange(line: PurchaseLineCreate) {
+  const prod = productOf(line.product_id)
+  if (!prod) return
+  const rate = form.value.currency === 'XOF' ? 1 : (form.value.rate_to_xof > 0 ? form.value.rate_to_xof : 1)
+  if (prod.purchase_price > 0) {
+    line.unit_price = Math.round((prod.purchase_price / rate) * 100) / 100
+  }
+}
+
+function onCurrencyChange() {
+  if (form.value.currency === 'XOF') {
+    form.value.rate_to_xof = 1
+  }
+}
+
+function formTotalXof(): number {
+  const rate = form.value.currency === 'XOF' ? 1 : (form.value.rate_to_xof > 0 ? form.value.rate_to_xof : 1)
+  return formTotal() * rate
+}
+
 function openCreate() {
+  void loadDependencies()
   form.value = emptyForm()
   form.value.order_date = new Date().toISOString().split('T')[0]
   editingId.value = null
@@ -137,6 +171,7 @@ function close() {
 }
 
 async function openEdit(purchase: PurchasePublic) {
+  void loadDependencies()
   try {
     const { data } = await http.get<PurchaseWithStats>(`/purchases/${purchase.id}`)
     form.value = {
@@ -183,14 +218,14 @@ async function save() {
     order_date: f.order_date,
     expected_date: f.expected_date || undefined,
     currency: f.currency,
-    rate_to_xof: f.rate_to_xof > 0 ? f.rate_to_xof : undefined,
+    rate_to_xof: f.currency !== 'XOF' && f.rate_to_xof > 0 ? f.rate_to_xof : undefined,
     invoice_ref: f.invoice_ref || undefined,
     notes: f.notes || undefined,
     lines: f.lines.map(l => ({
       product_id: l.product_id,
       quantity: l.quantity,
-      unit_price: l.unit_price,
-      discount: l.discount,
+      unit_price: Math.round(l.unit_price * 100) / 100,
+      discount: Math.round((l.discount || 0) * 100) / 100,
     })),
   }
 
@@ -305,8 +340,8 @@ const typeLabels: Record<string, string> = {
               <div class="muted purchases__invoice" v-if="purchase.invoice_ref">Facture: {{ purchase.invoice_ref }}</div>
             </td>
             <td><span class="badge badge--type">{{ typeLabels[purchase.type] }}</span></td>
-            <td>{{ purchase.supplier_id }}</td>
-            <td>{{ purchase.carrier_id ?? '—' }}</td>
+            <td>{{ supplierName(purchase.supplier_id) }}</td>
+            <td>{{ carrierName(purchase.carrier_id) }}</td>
             <td>{{ new Date(purchase.order_date).toLocaleDateString('fr-FR') }}</td>
             <td>{{ formatCurrency(purchase.total_xof) }}</td>
             <td>{{ formatCurrency(purchase.paid_xof) }}</td>
@@ -340,62 +375,67 @@ const typeLabels: Record<string, string> = {
 
       <div class="purchases__form">
         <div class="form-row">
-          <label class="label">Type *
+          <label class="label">Type d'achat *
             <select v-model="form.type" class="select" :disabled="!!editingId">
-              <option value="local">Local</option>
-              <option value="international">International</option>
+              <option value="local">Achat local</option>
+              <option value="international">Importation (international)</option>
             </select>
           </label>
           <label class="label">Fournisseur *
             <select v-model="form.supplier_id" class="select" required>
-              <option value="">— Sélectionner —</option>
+              <option value="">— Choisir un fournisseur —</option>
               <option v-for="s in suppliers" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </label>
         </div>
 
         <div class="form-row">
-          <label class="label">Transitaire
+          <label class="label">Transitaire <span class="muted">(optionnel)</span>
             <select v-model="form.carrier_id" class="select">
-              <option value="">— Aucun —</option>
+              <option value="">— Aucun transitaire —</option>
               <option v-for="c in carriers" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </label>
-          <label class="label">Date commande *
+          <label class="label">N° Facture / Proforma <span class="muted">(optionnel)</span>
+            <input v-model="form.invoice_ref" class="input" maxlength="80" placeholder="Ex: FAC-2026-001" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="label">Date de commande *
             <input v-model="form.order_date" class="input" type="date" required />
           </label>
-        </div>
-
-        <div class="form-row">
-          <label class="label">Date prévue réception
+          <label class="label">Date de réception prévue <span class="muted">(optionnel)</span>
             <input v-model="form.expected_date" class="input" type="date" />
           </label>
-          <label class="label">Devise
-            <input v-model="form.currency" class="input" maxlength="3" style="text-transform: uppercase;" />
-          </label>
         </div>
 
         <div class="form-row">
-          <label class="label">Taux vers FCFA (si devise ≠ XOF)
-            <input v-model.number="form.rate_to_xof" class="input" type="number" min="0.0001" step="0.0001" />
+          <label class="label">Devise de facturation
+            <select v-model="form.currency" class="select" @change="onCurrencyChange">
+              <option value="XOF">XOF — Franc CFA</option>
+              <option value="EUR">EUR — Euro</option>
+              <option value="USD">USD — Dollar US</option>
+              <option value="CNY">CNY — Yuan</option>
+            </select>
           </label>
-          <label class="label">Référence facture
-            <input v-model="form.invoice_ref" class="input" maxlength="80" />
+          <label v-if="form.currency !== 'XOF'" class="label">Taux vers FCFA (1 {{ form.currency }} = ? FCFA)
+            <input v-model.number="form.rate_to_xof" class="input" type="number" min="0.0001" step="0.0001" />
           </label>
         </div>
 
-        <label class="label full-width">Notes
-          <textarea v-model="form.notes" class="input" maxlength="2000" rows="2"></textarea>
+        <label class="label full-width">Notes <span class="muted">(optionnel)</span>
+          <textarea v-model="form.notes" class="input" maxlength="2000" rows="2" placeholder="Informations complémentaires sur la commande…"></textarea>
         </label>
 
-        <h3 class="form-section-title">Lignes de commande</h3>
+        <h3 class="form-section-title">Produits commandés</h3>
         <div class="purchases__lines">
           <table class="table table--compact">
             <thead>
               <tr>
                 <th>Produit *</th>
                 <th>Qté *</th>
-                <th>Prix unitaire *</th>
+                <th>Prix unitaire ({{ form.currency }}) *</th>
                 <th>Remise</th>
                 <th>Total ligne</th>
                 <th></th>
@@ -404,10 +444,20 @@ const typeLabels: Record<string, string> = {
             <tbody>
               <tr v-for="(line, index) in form.lines" :key="index">
                 <td>
-                  <select v-model="line.product_id" class="select" required>
-                    <option value="">— Produit —</option>
+                  <select v-model="line.product_id" class="select" required @change="onProductChange(line)">
+                    <option value="">— Choisir un produit —</option>
                     <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }} ({{ p.sku }})</option>
                   </select>
+                  <div v-if="productOf(line.product_id)" class="product-hint">
+                    <span>Catégorie : <strong>{{ categoryName(productOf(line.product_id)?.category_id) }}</strong></span>
+                    <span>•</span>
+                    <span :class="{ 'text-danger': (productOf(line.product_id)?.quantity ?? 0) <= (productOf(line.product_id)?.minimum_quantity ?? 0) }">
+                      Stock : <strong>{{ productOf(line.product_id)?.quantity }}</strong>
+                      (min {{ productOf(line.product_id)?.minimum_quantity }})
+                    </span>
+                    <span>•</span>
+                    <span>Prix achat réf. : <strong>{{ formatCurrency(productOf(line.product_id)?.purchase_price ?? 0) }}</strong></span>
+                  </div>
                 </td>
                 <td><input v-model.number="line.quantity" type="number" min="1" step="1" class="input input--sm" /></td>
                 <td><input v-model.number="line.unit_price" type="number" min="0" step="0.01" class="input input--sm" /></td>
@@ -422,12 +472,18 @@ const typeLabels: Record<string, string> = {
             </tbody>
           </table>
           <button class="btn btn--ghost btn--sm" @click="addLine" type="button">
-            <Plus :size="14" /> Ajouter une ligne
+            <Plus :size="14" /> Ajouter un produit
           </button>
         </div>
 
         <div class="purchases__total">
-          <strong>Total : {{ formatCurrency(formTotal()) }} {{ form.currency }}</strong>
+          <div>
+            <strong>Total : {{ formatCurrency(formTotal()) }} {{ form.currency }}</strong>
+            <span v-if="form.currency !== 'XOF'" class="muted" style="margin-left: 8px;">(≈ {{ formatCurrency(formTotalXof()) }} FCFA)</span>
+          </div>
+          <div class="muted" style="font-size: 12px; margin-top: 4px;">
+            Le stock et le coût moyen des produits seront mis à jour automatiquement lors de la validation dans le module Réceptions.
+          </div>
         </div>
       </div>
 
@@ -452,8 +508,8 @@ const typeLabels: Record<string, string> = {
         <div class="purchases__detail-grid">
           <div class="detail-section">
             <h3>Informations générales</h3>
-            <div class="detail-row"><span class="detail-label">Fournisseur</span> <span>{{ detailPurchase.supplier_id }}</span></div>
-            <div class="detail-row"><span class="detail-label">Transitaire</span> <span>{{ detailPurchase.carrier_id ?? '—' }}</span></div>
+            <div class="detail-row"><span class="detail-label">Fournisseur</span> <span>{{ supplierName(detailPurchase.supplier_id) }}</span></div>
+            <div class="detail-row"><span class="detail-label">Transitaire</span> <span>{{ carrierName(detailPurchase.carrier_id) }}</span></div>
             <div class="detail-row"><span class="detail-label">Date commande</span> <span>{{ new Date(detailPurchase.order_date).toLocaleDateString('fr-FR') }}</span></div>
             <div class="detail-row"><span class="detail-label">Date prévue</span> <span>{{ detailPurchase.expected_date ? new Date(detailPurchase.expected_date).toLocaleDateString('fr-FR') : '—' }}</span></div>
             <div class="detail-row"><span class="detail-label">Devise</span> <span>{{ detailPurchase.currency }} (taux: {{ detailPurchase.rate_to_xof ?? 1 }})</span></div>
@@ -487,7 +543,7 @@ const typeLabels: Record<string, string> = {
               </thead>
               <tbody>
                 <tr v-for="(line, i) in detailPurchase.lines" :key="i">
-                  <td>{{ line.product_id }}</td>
+                  <td>{{ productOf(line.product_id)?.name ?? line.product_id }}</td>
                   <td>{{ line.quantity }}</td>
                   <td>{{ formatCurrency(line.unit_price) }} {{ detailPurchase.currency }}</td>
                   <td>{{ formatCurrency(line.discount) }}</td>
@@ -575,7 +631,7 @@ const typeLabels: Record<string, string> = {
 
 .btn--sm {
   padding: 6px 10px;
-  font-size: 13px.
+  font-size: 13px;
 }
 
 .badge--draft { background: var(--color-gray-200); color: var(--color-gray-700); }
@@ -626,7 +682,7 @@ const typeLabels: Record<string, string> = {
   border-radius: var(--radius-input);
   background: var(--color-danger-soft);
   color: var(--color-danger);
-  font-size: 13px.
+  font-size: 13px;
 }
 
 .purchases__form {
@@ -664,7 +720,7 @@ const typeLabels: Record<string, string> = {
 
 .input--sm {
   padding: 6px 10px;
-  font-size: 13px.
+  font-size: 13px;
 }
 
 .line-total {
@@ -738,6 +794,15 @@ const typeLabels: Record<string, string> = {
 
 .text-danger {
   color: var(--color-danger);
+}
+
+.product-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
 }
 
 .loading {

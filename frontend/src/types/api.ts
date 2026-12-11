@@ -440,3 +440,56 @@ export interface ReceptionRegularization {
   adjustment_xof: number
   notes?: string
 }
+
+export interface Customer {
+  id: string
+  account_id: string
+  name: string
+  phone: string
+  notes?: string
+  sales_count: number
+  total_spent_xof: number
+  last_sale_at?: string
+  created_at: string
+  updated_at?: string
+}
+
+export interface SaleLine {
+  product_id: string
+  product_name: string
+  sku: string
+  quantity: number
+  unit_price: number
+  total_xof: number
+}
+
+export interface SaleLineCreate {
+  product_id: string
+  quantity: number
+  unit_price?: number
+}
+
+export interface Sale {
+  id: string
+  account_id: string
+  user_id: string
+  reference: string
+  customer_id?: string
+  customer_name: string
+  customer_phone: string
+  lines: SaleLine[]
+  total_xof: number
+  status: 'completed' | 'returned'
+  notes?: string
+  return_reason?: string
+  returned_at?: string
+  created_at: string
+}
+
+export interface SaleCreate {
+  customer_id?: string
+  customer_name: string
+  customer_phone: string
+  notes?: string
+  lines: SaleLineCreate[]
+}

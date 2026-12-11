@@ -27,7 +27,7 @@ async def create_movement(
 ):
     return await service.create(
         account_id=current_user["account_id"],
-        user_id=current_user["id"],
+        user_id=current_user["_id"],
         product_id=payload.product_id,
         movement_type=payload.movement_type,
         quantity=payload.quantity,

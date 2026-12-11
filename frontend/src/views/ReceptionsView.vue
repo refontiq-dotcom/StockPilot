@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import {
-  Plus, Search, CheckCircle, XCircle,
-  Minus, Eye,
+  Plus, Search, CheckCircle, XCircle, Eye,
 } from 'lucide-vue-next'
 import { http, apiErrorOf } from '../api/http'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
 import type {
   Paginated, Reception, ReceptionCreate, ReceptionLineCreate,
-  PurchasePublic, ProductPublic, CarrierPublic
+  PurchasePublic, ProductPublic, SupplierPublic
 } from '../types/api'
 import { formatCurrency } from '../utils/format'
 
@@ -33,21 +32,35 @@ onMounted(() => {
   void refresh()
 })
 
-// --- Dépendances (achats en attente, produits, transitaires) ---
-const pendingPurchases = ref<PurchasePublic[]>([])
+// --- Dépendances (achats en attente, produits, fournisseurs) ---
+const allPurchases = ref<PurchasePublic[]>([])
+const pendingPurchases = computed(() =>
+  allPurchases.value.filter((p) => p.status === 'ordered' || p.status === 'partially_received'),
+)
 const products = ref<ProductPublic[]>([])
-const carriers = ref<CarrierPublic[]>([])
+const suppliers = ref<SupplierPublic[]>([])
+
+const purchaseMap = computed(() => new Map(allPurchases.value.map((p) => [p.id, p])))
+const productMap = computed(() => new Map(products.value.map((p) => [p.id, p])))
+const supplierMap = computed(() => new Map(suppliers.value.map((s) => [s.id, s])))
+
+const purchaseRef = (id: string) => purchaseMap.value.get(id)?.reference ?? id
+const supplierName = (id: string) => supplierMap.value.get(id)?.name ?? id
+const productLabel = (id: string) => {
+  const p = productMap.value.get(id)
+  return p ? `${p.name} (${p.sku})` : id
+}
 
 async function loadDependencies() {
   try {
-    const [p, pr, c] = await Promise.all([
-      http.get<PurchasePublic[]>('/purchases', { params: { status: 'ordered,partially_received', page_size: 100 } }),
-      http.get<ProductPublic[]>('/products', { params: { active_only: true } }),
-      http.get<CarrierPublic[]>('/carriers', { params: { active_only: true } }),
+    const [p, pr, s] = await Promise.all([
+      http.get<Paginated<PurchasePublic>>('/purchases', { params: { page_size: 100 } }),
+      http.get<Paginated<ProductPublic>>('/products', { params: { active_only: true, page_size: 100 } }),
+      http.get<Paginated<SupplierPublic>>('/suppliers', { params: { active_only: true, page_size: 100 } }),
     ])
-    pendingPurchases.value = p.data
-    products.value = pr.data
-    carriers.value = c.data
+    allPurchases.value = p.data.items
+    products.value = pr.data.items
+    suppliers.value = s.data.items
   } catch (error) {
     console.error('Erreur chargement dépendances:', error)
   }
@@ -61,16 +74,27 @@ onMounted(() => {
 interface FormState {
   purchase_id: string
   reception_date: string
-  // carrier_id, tracking_ref sont portés par l'achat ou inutilisés dans le modèle Reception
   notes: string
+  validate_now: boolean
   lines: ReceptionLineCreate[]
 }
+
+interface ReceivableLineMeta {
+  line_index: number
+  product_id: string
+  ordered_quantity: number
+  already_received_quantity: number
+  remaining_quantity: number
+}
+
+const lineMeta = ref<ReceivableLineMeta[]>([])
 
 const emptyForm = (): FormState => ({
   purchase_id: '',
   reception_date: new Date().toISOString().split('T')[0],
   notes: '',
-  lines: [{ line_index: 0, received_quantity: 1, missing_quantity: 0, damaged_quantity: 0, notes: '' }],
+  validate_now: true,
+  lines: [],
 })
 
 const editing = ref(false)
@@ -81,43 +105,30 @@ const detailReception = ref<Reception | null>(null)
 const loadingDetail = ref(false)
 const saving = ref(false)
 
-function addLine() {
-  const nextIndex = form.value.lines.length
-  form.value.lines.push({ line_index: nextIndex, received_quantity: 1, missing_quantity: 0, damaged_quantity: 0, notes: '' })
-}
-
-function removeLine(index: number) {
-  if (form.value.lines.length <= 1) return
-  form.value.lines.splice(index, 1)
-  // Re-index lines
-  form.value.lines.forEach((line, i) => { line.line_index = i })
-}
-
 function openCreate() {
+  void loadDependencies()
   form.value = emptyForm()
+  lineMeta.value = []
   form.value.reception_date = new Date().toISOString().split('T')[0]
   editingId.value = null
   formError.value = null
   editing.value = true
-  // Charger les lignes de l'achat sélectionné
-  if (form.value.purchase_id) {
-    loadPurchaseLines(form.value.purchase_id)
-  }
 }
 
 async function loadPurchaseLines(purchaseId: string) {
+  formError.value = null
   try {
-    const { data } = await http.get<any>(`/receptions/from-purchase/${purchaseId}`)
-    // Remplir le formulaire avec les lignes de l'achat
-    form.value.lines = data.lines.map((_l: any, i: number) => ({
-      line_index: i,
-      received_quantity: 0,
+    const { data } = await http.get<{ lines: ReceivableLineMeta[] }>(`/receptions/from-purchase/${purchaseId}`)
+    lineMeta.value = data.lines
+    form.value.lines = data.lines.map((l) => ({
+      line_index: l.line_index,
+      received_quantity: l.remaining_quantity,
       missing_quantity: 0,
       damaged_quantity: 0,
       notes: '',
     }))
   } catch (error) {
-    console.error('Erreur chargement lignes achat:', error)
+    formError.value = apiErrorOf(error).detail
   }
 }
 
@@ -158,10 +169,11 @@ async function save() {
     return
   }
 
-  const payload: ReceptionCreate = {
+  const payload: ReceptionCreate & { purchase_id: string } = {
+    purchase_id: f.purchase_id,
     received_at: f.reception_date,
     notes: f.notes || undefined,
-    validate_now: false,
+    validate_now: f.validate_now,
     lines: f.lines.map(l => ({
       line_index: l.line_index,
       received_quantity: l.received_quantity,
@@ -173,7 +185,6 @@ async function save() {
 
   try {
     if (editingId.value) {
-      // Note: API may not support patching receptions, but we'll try
       await http.patch(`/receptions/${editingId.value}`, {
         notes: f.notes || undefined,
       })
@@ -182,6 +193,7 @@ async function save() {
     }
     close()
     void refresh()
+    void loadDependencies()
   } catch (error) {
     formError.value = apiErrorOf(error).detail
   } finally {
@@ -237,7 +249,7 @@ const statusClasses: Record<string, string> = {
       </select>
       <select v-model="purchaseFilter" class="select" style="width: auto; min-width: 200px;" v-if="pendingPurchases.length">
         <option value="">Tous les achats</option>
-        <option v-for="p in pendingPurchases" :key="p.id" :value="p.id">{{ p.reference }} — {{ p.supplier_id }} ({{ formatCurrency(p.total_xof) }} FCFA)</option>
+        <option v-for="p in pendingPurchases" :key="p.id" :value="p.id">{{ p.reference }} — {{ supplierName(p.supplier_id) }} ({{ formatCurrency(p.total_xof) }} FCFA)</option>
       </select>
       <button v-if="isAdmin" class="btn btn--primary" @click="openCreate">
         <Plus :size="16" />
@@ -259,7 +271,7 @@ const statusClasses: Record<string, string> = {
         <tbody>
           <tr v-for="reception in receptions.data.items" :key="reception.id" @click="openDetail(reception)" style="cursor: pointer;">
             <td>{{ reception.id }}</td>
-            <td>{{ reception.purchase_id }}</td>
+            <td>{{ purchaseRef(reception.purchase_id) }}</td>
             <td>{{ new Date(reception.received_at).toLocaleDateString('fr-FR') }}</td>
             <td>
               <span class="badge" :class="statusClasses[reception.status]">{{ statusLabels[reception.status] }}</span>
@@ -293,7 +305,7 @@ const statusClasses: Record<string, string> = {
           <label class="label">Achat * (en cours de réception)
             <select v-model="form.purchase_id" class="select" required :disabled="editingId !== null">
               <option value="">— Sélectionner un achat —</option>
-              <option v-for="p in pendingPurchases" :key="p.id" :value="p.id">{{ p.reference }} — {{ p.supplier_id }} ({{ formatCurrency(p.total_xof) }} FCFA)</option>
+              <option v-for="p in pendingPurchases" :key="p.id" :value="p.id">{{ p.reference }} — {{ supplierName(p.supplier_id) }} ({{ formatCurrency(p.total_xof) }} FCFA)</option>
             </select>
           </label>
           <label class="label">Date réception *
@@ -306,7 +318,10 @@ const statusClasses: Record<string, string> = {
         </label>
 
         <h3 class="form-section-title">Lignes de réception</h3>
-        <div class="receptions__lines">
+        <div v-if="!form.purchase_id" class="muted" style="font-size: 13px; padding: 8px 0;">
+          Sélectionnez d'abord un achat ci-dessus pour charger ses produits automatiquement.
+        </div>
+        <div v-else class="receptions__lines">
           <table class="table table--compact">
             <thead>
               <tr>
@@ -315,33 +330,29 @@ const statusClasses: Record<string, string> = {
                 <th>Qté manquante</th>
                 <th>Qté endommagée</th>
                 <th>Notes</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(line, index) in form.lines" :key="index">
                 <td>
-                  <!-- Display product name if we have it, else show line index -->
-                  <select v-model="line.line_index" class="select" disabled>
-                    <option v-for="p in products" :key="p.id" :value="products.findIndex(x => x.id === p.id)" :disabled="true">{{ p.name }} ({{ p.sku }})</option>
-                  </select>
+                  <strong>{{ productLabel(lineMeta[index]?.product_id ?? '') }}</strong>
+                  <div v-if="lineMeta[index]" class="muted" style="font-size: 11px;">
+                    Commandé : {{ lineMeta[index].ordered_quantity }} • Reste à recevoir : {{ lineMeta[index].remaining_quantity }}
+                  </div>
                 </td>
                 <td><input v-model.number="line.received_quantity" type="number" min="0" step="1" class="input input--sm" /></td>
                 <td><input v-model.number="line.missing_quantity" type="number" min="0" step="1" class="input input--sm" /></td>
                 <td><input v-model.number="line.damaged_quantity" type="number" min="0" step="1" class="input input--sm" /></td>
                 <td><input v-model="line.notes" class="input input--sm" maxlength="500" placeholder="Notes..." /></td>
-                <td>
-                  <button v-if="form.lines.length > 1" class="btn btn--ghost btn--sm" @click="removeLine(index)" type="button">
-                    <Minus :size="14" />
-                  </button>
-                </td>
               </tr>
             </tbody>
           </table>
-          <button class="btn btn--ghost btn--sm" @click="addLine" type="button">
-            <Plus :size="14" /> Ajouter une ligne
-          </button>
         </div>
+
+        <label class="checkbox-label" style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+          <input v-model="form.validate_now" type="checkbox" />
+          <span>Valider immédiatement (met à jour le stock des produits)</span>
+        </label>
       </div>
 
       <footer class="receptions__dialog-footer">
@@ -364,7 +375,7 @@ const statusClasses: Record<string, string> = {
         <div class="receptions__detail-grid">
           <div class="detail-section">
             <h3>Informations générales</h3>
-            <div class="detail-row"><span class="detail-label">Achat lié</span> <span>{{ detailReception.purchase_id }}</span></div>
+            <div class="detail-row"><span class="detail-label">Achat lié</span> <span>{{ purchaseRef(detailReception.purchase_id) }}</span></div>
             <div class="detail-row"><span class="detail-label">Date réception</span> <span>{{ new Date(detailReception.received_at).toLocaleDateString('fr-FR') }}</span></div>
             <div class="detail-row"><span class="detail-label">Notes</span> <span>{{ detailReception.notes ?? '—' }}</span></div>
           </div>
@@ -393,7 +404,7 @@ const statusClasses: Record<string, string> = {
               </thead>
               <tbody>
                 <tr v-for="(line, i) in detailReception.lines" :key="i">
-                  <td>{{ line.product_id }}</td>
+                  <td>{{ productLabel(line.product_id) }}</td>
                   <td>{{ line.received_quantity }}</td>
                   <td>{{ line.missing_quantity }}</td>
                   <td>{{ line.damaged_quantity }}</td>

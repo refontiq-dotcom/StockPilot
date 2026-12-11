@@ -348,9 +348,10 @@ class ReceptionService:
                     )
 
                 # Règle 5 (refaite ici) : le restant à recevoir est recalculé
-                # dans la transaction, toutes réceptions validées confondues.
+                # dans la transaction, toutes autres réceptions validées confondues.
                 validated = await self.receptions.coll.find(
                     {
+                        "_id": {"$ne": self.db.oid(doc["_id"])},
                         "account_id": account_id,
                         "purchase_id": self.db.oid(purchase["id"]),
                         "status": ReceptionStatus.VALIDATED.value,
@@ -378,9 +379,11 @@ class ReceptionService:
                         continue
                     await self._apply_product_receipt(line, doc, reference, account_id, user_id, session)
 
-                # Statut du dossier : complet si tout est reçu, sinon partiel.
+                # Statut du dossier : complet si tout est reçu (cumulé), sinon partiel.
                 ordered_total = sum(int(l.get("quantity", 0)) for l in purchase_lines)
-                received_total = sum(int(l.get("received_quantity", 0)) for l in doc["lines"])
+                received_total = sum(already.values()) + sum(
+                    int(l.get("received_quantity", 0)) for l in doc["lines"]
+                )
                 new_status = (
                     PurchaseStatus.RECEIVED.value
                     if received_total >= ordered_total

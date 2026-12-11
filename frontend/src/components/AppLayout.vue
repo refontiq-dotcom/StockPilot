@@ -14,6 +14,8 @@ import {
   ShoppingBag,
   Factory,
   FileText,
+  Receipt,
+  Users,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 
@@ -21,22 +23,52 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const nav = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
-  { to: '/products', icon: Package, label: 'Produits' },
-  { to: '/categories', icon: FolderTree, label: 'Catégories' },
-  { to: '/movements', icon: PlusCircle, label: 'Mouvements' },
-  { to: '/history', icon: ScrollText, label: 'Historique' },
-  { to: '/suppliers', icon: Factory, label: 'Fournisseurs' },
-  { to: '/carriers', icon: Truck, label: 'Transitaires' },
-  { to: '/purchases', icon: ShoppingBag, label: 'Achats' },
-  { to: '/receptions', icon: FileText, label: 'Réceptions' },
-  { to: '/settings', icon: Settings, label: 'Paramètres' },
+const navSections = [
+  {
+    title: 'Vue d\'ensemble',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
+    ],
+  },
+  {
+    title: 'Catalogue & Stock',
+    items: [
+      { to: '/products', icon: Package, label: 'Produits' },
+      { to: '/categories', icon: FolderTree, label: 'Catégories' },
+    ],
+  },
+  {
+    title: 'Ventes & Clients',
+    items: [
+      { to: '/sales', icon: Receipt, label: 'Ventes & Reçus' },
+      { to: '/customers', icon: Users, label: 'Clients' },
+      { to: '/movements', icon: PlusCircle, label: 'Ajustements stock' },
+      { to: '/history', icon: ScrollText, label: 'Historique stock' },
+    ],
+  },
+  {
+    title: 'Approvisionnement',
+    items: [
+      { to: '/purchases', icon: ShoppingBag, label: 'Achats' },
+      { to: '/receptions', icon: FileText, label: 'Réceptions' },
+      { to: '/suppliers', icon: Factory, label: 'Fournisseurs' },
+      { to: '/carriers', icon: Truck, label: 'Transitaires' },
+    ],
+  },
+  {
+    title: 'Compte',
+    items: [
+      { to: '/settings', icon: Settings, label: 'Paramètres' },
+    ],
+  },
 ]
 
 const currentTitle = computed(() => {
-  const item = nav.find((n) => n.to === route.path)
-  return item?.label ?? 'StockPilot'
+  for (const section of navSections) {
+    const item = section.items.find((n) => n.to === route.path)
+    if (item) return item.label
+  }
+  return 'StockPilot'
 })
 
 function logout() {
@@ -54,16 +86,19 @@ function logout() {
       </div>
 
       <nav class="sidebar__nav">
-        <RouterLink
-          v-for="item in nav"
-          :key="item.to"
-          :to="item.to"
-          class="sidebar__link"
-          :class="{ 'sidebar__link--active': route.path === item.to }"
-        >
-          <component :is="item.icon" :size="18" />
-          <span>{{ item.label }}</span>
-        </RouterLink>
+        <div v-for="section in navSections" :key="section.title" class="sidebar__section">
+          <div class="sidebar__section-title">{{ section.title }}</div>
+          <RouterLink
+            v-for="item in section.items"
+            :key="item.to"
+            :to="item.to"
+            class="sidebar__link"
+            :class="{ 'sidebar__link--active': route.path === item.to }"
+          >
+            <component :is="item.icon" :size="18" />
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </div>
       </nav>
 
       <div class="sidebar__footer">
@@ -117,6 +152,22 @@ function logout() {
 
 .sidebar__logo {
   color: var(--color-accent);
+}
+
+.sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+
+.sidebar__section-title {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.55;
 }
 
 .sidebar__nav {

@@ -4,7 +4,7 @@ import { ArrowDownCircle, ArrowUpCircle } from 'lucide-vue-next'
 import { http, apiErrorOf } from '../api/http'
 import { useApi } from '../composables/useApi'
 import type { Movement, MovementInput, MovementType, Paginated, ProductPublic } from '../types/api'
-import { formatDateTime } from '../utils/format'
+import { formatCurrency, formatDateTime } from '../utils/format'
 
 // Produits (pour le sélecteur du formulaire) + mouvements récents du compte.
 const products = useApi<Paginated<ProductPublic>>(() =>
@@ -20,12 +20,21 @@ onMounted(() => {
 })
 
 // --- Formulaire d'enregistrement ---
-const form = ref({ product_id: '', movement_type: 'out' as MovementType, quantity: 1, reason: '' })
+const form = ref({ product_id: '', movement_type: 'out' as MovementType, quantity: 1, reason: 'Vente client' })
 const busy = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 
 const requiresReason = computed(() => form.value.movement_type === 'out')
+const selectedProduct = computed(() => products.data?.items.find((p) => p.id === form.value.product_id) ?? null)
+const saleTotal = computed(() => (selectedProduct.value ? selectedProduct.value.selling_price * Math.max(0, form.value.quantity || 0) : 0))
+const remainingStock = computed(() => {
+  if (!selectedProduct.value) return null
+  const qty = Math.max(0, form.value.quantity || 0)
+  return form.value.movement_type === 'out'
+    ? selectedProduct.value.quantity - qty
+    : selectedProduct.value.quantity + qty
+})
 
 async function submit() {
   error.value = null
@@ -52,9 +61,11 @@ async function submit() {
       reason: f.reason.trim() || undefined,
     }
     await http.post('/movements', payload)
-    success.value = 'Mouvement enregistré.'
-    form.value = { product_id: '', movement_type: 'out', quantity: 1, reason: '' }
-    await movements.run()
+    success.value = form.value.movement_type === 'out'
+      ? 'Vente / sortie enregistrée et stock mis à jour.'
+      : 'Entrée enregistrée et stock mis à jour.'
+    form.value = { product_id: '', movement_type: 'out', quantity: 1, reason: 'Vente client' }
+    await Promise.all([movements.run(), products.run()])
   } catch (e) {
     error.value = apiErrorOf(e).detail
   } finally {
@@ -70,9 +81,9 @@ const sign = (m: Movement) => (m.movement_type === 'in' ? '+' : '−')
 <template>
   <div class="moves">
     <section class="card moves__card">
-      <h2 class="moves__h2">Enregistrer un mouvement</h2>
+      <h2 class="moves__h2">Enregistrer une vente ou un mouvement</h2>
       <p class="muted moves__note">
-        Le stock n'est jamais modifié directement : chaque variation passe par un mouvement. Les sorties exigent un motif.
+        Chaque vente (sortie) ou entrée ajuste automatiquement le stock du produit et met à jour l'historique.
       </p>
 
       <p v-if="error" class="moves__error">{{ error }}</p>
@@ -117,7 +128,22 @@ const sign = (m: Movement) => (m.movement_type === 'in' ? '+' : '−')
           </label>
         </div>
 
-        <label v-if="requiresReason" class="label">Motif
+        <div v-if="selectedProduct" class="moves__summary">
+          <div>
+            <span class="muted">Stock actuel :</span>
+            <strong>{{ selectedProduct.quantity }}</strong>
+            <span v-if="remainingStock !== null" class="muted"> → Après opération : </span>
+            <strong v-if="remainingStock !== null" :class="{ 'text-danger': remainingStock < 0 }">{{ remainingStock }}</strong>
+          </div>
+          <div v-if="form.movement_type === 'out'">
+            <span class="muted">Prix de vente :</span>
+            <strong>{{ formatCurrency(selectedProduct.selling_price) }}</strong>
+            <span class="muted"> • Total vente : </span>
+            <strong style="color: var(--color-primary, #2563eb);">{{ formatCurrency(saleTotal) }}</strong>
+          </div>
+        </div>
+
+        <label v-if="requiresReason" class="label">Motif (vente, perte, casse…)
           <input
             v-model="form.reason"
             class="input"
@@ -235,6 +261,21 @@ const sign = (m: Movement) => (m.movement_type === 'in' ? '+' : '−')
 
 .moves__delta {
   font-weight: 600;
+}
+
+.moves__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-bg-subtle, rgba(148, 163, 184, 0.1));
+  font-size: 13px;
+}
+
+.text-danger {
+  color: var(--color-danger, #dc2626);
 }
 
 @media (max-width: 720px) {

@@ -45,6 +45,8 @@ class Database:
         self.import_shipments: AsyncCollection = db["import_shipments"]
         self.currencies: AsyncCollection = db["currencies"]
         self.exchange_rates: AsyncCollection = db["exchange_rates"]
+        self.customers: AsyncCollection = db["customers"]
+        self.sales: AsyncCollection = db["sales"]
 
     @staticmethod
     def oid(id: Optional[str]) -> Optional[object]:
@@ -96,3 +98,7 @@ class Database:
         await self.cost_history.create_index([("account_id", ASCENDING), ("product_id", ASCENDING)])
         await self.import_shipments.create_index([("account_id", ASCENDING), ("status", ASCENDING)])
         await self.exchange_rates.create_index([("account_id", ASCENDING), ("currency", ASCENDING)], unique=True)
+        await self.customers.create_index([("account_id", ASCENDING), ("phone", ASCENDING)])
+        await self.customers.create_index([("account_id", ASCENDING), ("name", ASCENDING)])
+        await self.sales.create_index([("account_id", ASCENDING), ("created_at", DESCENDING)])
+        await self.sales.create_index([("account_id", ASCENDING), ("customer_id", ASCENDING)])

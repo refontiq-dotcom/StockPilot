@@ -241,6 +241,20 @@ class TestCarrierCreation:
         assert data["phone"] == "+221 33 555 6666"
         assert data["account_id"] == str(test_account.id)
 
+    async def test_create_carrier_duplicate_returns_409(
+        self,
+        async_client_phase_c,
+        auth_headers,
+    ):
+        """Création d'un transitaire avec un nom déjà existant → 409 CARRIER_EXISTS."""
+        payload = {"name": "Transitaire Doublon", "phone": "+221 33 555 0000"}
+        first = await async_client_phase_c.post("/api/carriers", headers=auth_headers, json=payload)
+        assert first.status_code == 201
+
+        second = await async_client_phase_c.post("/api/carriers", headers=auth_headers, json=payload)
+        assert second.status_code == 409
+        assert second.json()["code"] == "CARRIER_EXISTS"
+
     async def test_create_carrier_requires_admin(self, async_client_phase_c, auth_headers_user):
         """Création de transitaire par un utilisateur non-admin → 403."""
         payload = {

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from app.api.routers import auth, carriers, categories, dashboard, movements, products, purchases, suppliers
+from app.api.routers import auth, carriers, categories, customers, dashboard, movements, products, purchases, receptions, sales, suppliers
 from app.config import settings
 from app.core.errors import register_exception_handlers
 from app.repositories import Database, CurrencyRepository
@@ -52,6 +52,9 @@ app.include_router(movements.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(suppliers.router, prefix="/api")
 app.include_router(carriers.router, prefix="/api")
+app.include_router(receptions.router, prefix="/api")
+app.include_router(sales.router, prefix="/api")
+app.include_router(customers.router, prefix="/api")
 
 
 @app.get("/health")
